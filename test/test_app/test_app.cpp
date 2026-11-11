@@ -19,7 +19,8 @@ struct Rig {
     FakeStatusLed led;
     FakeSettingsStore store;
     FakeNotifier notifier;
-    WaterAlarmApp app{Ports{clock, sensor, touch, button, siren, led, store, notifier}};
+    FakeLog log;
+    WaterAlarmApp app{Ports{clock, sensor, touch, button, siren, led, store, notifier, log}};
 
     void sampleAt(uint32_t ms, int mv) {
         clock.set(ms);
@@ -135,7 +136,7 @@ static void bootsArmedAndUnmutedAfterReset() {
     r.app.setSirenMuted(true);
     // Simulated reset: a new app instance on the same persistent store.
     WaterAlarmApp rebooted{
-        Ports{r.clock, r.sensor, r.touch, r.button, r.siren, r.led, r.store, r.notifier}};
+        Ports{r.clock, r.sensor, r.touch, r.button, r.siren, r.led, r.store, r.notifier, r.log}};
     rebooted.begin();
     TEST_ASSERT_TRUE(rebooted.machine().armed());
     TEST_ASSERT_FALSE(rebooted.machine().sirenMuted());
@@ -154,8 +155,100 @@ static void hardwareOnlyTouchedOnChange() {
     TEST_ASSERT_EQUAL_INT(sirenCalls, r.siren.calls());
 }
 
+static void parserRecognisesBareCommands() {
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Empty),
+                          static_cast<int>(parseCommand("   ").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Arm),
+                          static_cast<int>(parseCommand("arm").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Disarm),
+                          static_cast<int>(parseCommand("  disarm\r\n").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::CalibrationOn),
+                          static_cast<int>(parseCommand("cal on").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::CalibrationOff),
+                          static_cast<int>(parseCommand("cal   off").kind));
+}
+
+static void parserRejectsNearMissesAndTrailingGarbage() {
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Unknown),
+                          static_cast<int>(parseCommand("armed").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Unknown),
+                          static_cast<int>(parseCommand("arm mute").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Unknown),
+                          static_cast<int>(parseCommand("cal").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Unknown),
+                          static_cast<int>(parseCommand("cal maybe").kind));
+}
+
+static void parserReadsNumbersStrictly() {
+    Command c = parseCommand("wet 450");
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::SetWetThreshold), static_cast<int>(c.kind));
+    TEST_ASSERT_EQUAL_INT(450, c.value);
+    c = parseCommand("touch 22");
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::SetTouchThreshold),
+                          static_cast<int>(c.kind));
+    TEST_ASSERT_EQUAL_INT(22, c.value);
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Unknown),
+                          static_cast<int>(parseCommand("wet abc").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Unknown),
+                          static_cast<int>(parseCommand("wet 12x").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Unknown),
+                          static_cast<int>(parseCommand("wet").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Unknown),
+                          static_cast<int>(parseCommand("touch 0").kind));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(CommandKind::Unknown),
+                          static_cast<int>(parseCommand("touch 70000").kind));
+}
+
+static void calibrationModeStreamsRawValuesUntilSwitchedOff() {
+    Rig r;
+    r.app.begin();
+    r.app.execute(parseCommand("cal on"));
+    r.touch.setRaw(42);
+    r.sampleAt(1000, 123);
+    TEST_ASSERT_TRUE(r.log.contains("CAL touch=42"));
+    TEST_ASSERT_TRUE(r.log.contains("CAL sensor=123mV"));
+    r.app.execute(parseCommand("cal off"));
+    const size_t before = r.log.lines.size();
+    r.sampleAt(2000, 200);
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(before), static_cast<int>(r.log.lines.size()));
+}
+
+static void calibrationTouchLogIsRateLimited() {
+    Rig r;
+    r.app.begin();
+    r.app.execute(parseCommand("cal on"));
+    const size_t before = r.log.lines.size();
+    for (uint32_t t = 0; t < 1000; t += 10) {
+        r.clock.set(t);
+        r.app.step();
+    }
+    TEST_ASSERT_EQUAL_INT(4, static_cast<int>(r.log.lines.size() - before));
+}
+
+static void consoleCommandsChangeSettingsAndReply() {
+    Rig r;
+    r.app.begin();
+    r.app.execute(parseCommand("wet 99999"));
+    TEST_ASSERT_TRUE(Threshold::kMax == r.app.settings().wetThreshold.wetAtOrAbove());
+    TEST_ASSERT_TRUE(r.log.contains("clamped"));
+    r.app.execute(parseCommand("touch 25"));
+    TEST_ASSERT_EQUAL_UINT16(25, r.app.settings().touchThreshold);
+    r.app.execute(parseCommand("disarm"));
+    TEST_ASSERT_FALSE(r.app.machine().armed());
+    r.app.execute(parseCommand("status"));
+    TEST_ASSERT_TRUE(r.log.contains("state=disarmed"));
+    r.app.execute(parseCommand("nonsense"));
+    TEST_ASSERT_TRUE(r.log.contains("unknown command"));
+}
+
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(parserRecognisesBareCommands);
+    RUN_TEST(parserRejectsNearMissesAndTrailingGarbage);
+    RUN_TEST(parserReadsNumbersStrictly);
+    RUN_TEST(calibrationModeStreamsRawValuesUntilSwitchedOff);
+    RUN_TEST(calibrationTouchLogIsRateLimited);
+    RUN_TEST(consoleCommandsChangeSettingsAndReply);
     RUN_TEST(restShowsDimWhiteAndSilence);
     RUN_TEST(alarmDrivesSirenLedAndNotifier);
     RUN_TEST(sirenFollowsPatternWithinAlarm);

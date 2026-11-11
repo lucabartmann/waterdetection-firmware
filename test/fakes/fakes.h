@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstring>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "ports/ports.h"
@@ -91,6 +93,20 @@ class FakeNotifier : public INotifier {
 public:
     void notify(Event event) override { events.push_back(event); }
     std::vector<Event> events;
+};
+
+class FakeLog : public ILog {
+public:
+    void line(const char* text) override { lines.emplace_back(text); }
+    bool contains(const char* needle) const {
+        for (const std::string& l : lines) {
+            if (l.find(needle) != std::string::npos) {
+                return true;
+            }
+        }
+        return false;
+    }
+    std::vector<std::string> lines;
 };
 
 }  // namespace wd::fakes

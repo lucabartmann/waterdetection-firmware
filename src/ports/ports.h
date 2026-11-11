@@ -74,6 +74,13 @@ public:
     virtual void save(const Settings& settings) = 0;
 };
 
+// Human-readable diagnostics (serial console on hardware). One call per line, no trailing newline.
+class ILog {
+public:
+    virtual ~ILog() = default;
+    virtual void line(const char* text) = 0;
+};
+
 class INotifier {
 public:
     virtual ~INotifier() = default;
