@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wasseralarm installer</title>
+  <style>
+    :root { color-scheme: light dark; --fg: #1b1f23; --bg: #fff; --muted: #5b6570; --card: #f3f5f7; --accent: #0b6bcb; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #e8eaed; --bg: #14171a; --muted: #9aa4af; --card: #1e2328; --accent: #6db3ff; } }
+    body { font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 0 16px; }
+    main { max-width: 38rem; margin: 0 auto; padding: 32px 0 64px; }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; }
+    .muted { color: var(--muted); }
+    ol { padding-left: 1.2rem; }
+    li { margin: 8px 0; }
+    .card { background: var(--card); border-radius: 10px; padding: 16px; margin: 20px 0; }
+    #unsupported { display: none; border-left: 4px solid #c62828; }
+    a { color: var(--accent); }
+    code { font-size: .9em; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Wasseralarm installer</h1>
+  <p class="muted">Firmware version __VERSION__ · ESP32 (M5Stack ATOM Lite)</p>
+
+  <div id="unsupported" class="card">
+    <strong>This browser can't talk to USB devices.</strong>
+    Open this page in Chrome or Edge on a desktop computer. Firefox, Safari and phone browsers do not support Web Serial.
+  </div>
+
+  <div class="card">
+    <ol>
+      <li>Connect the ATOM Lite to your computer with a USB cable.</li>
+      <li>Click <strong>Install</strong> and pick the USB serial port in the browser dialog.</li>
+      <li>When flashing is done, the dialog offers <strong>Connect to Wi-Fi</strong>. Choose your network and enter the password.</li>
+    </ol>
+    <esp-web-install-button manifest="manifest.json">
+      <span slot="unsupported">Your browser does not support Web Serial.</span>
+      <span slot="not-allowed">This page must be opened over HTTPS.</span>
+    </esp-web-install-button>
+  </div>
+
+  <h2>Afterwards</h2>
+  <p>
+    MQTT, push notifications and the update password are set in the setup portal: hold the device button for 10 seconds,
+    then join the Wi-Fi network <code>Wasseralarm Setup</code> and open any web page. The hotspot password is generated per device;
+    whoever set the device up can read it with the <code>secrets</code> serial command and put it on a label.
+  </p>
+  <p class="muted">
+    No port showing up? Some boards need a CH9102 or CP210x USB driver.
+    <a href="https://github.com/lucabartmann/waterdetection-firmware">Documentation and source</a>
+  </p>
+</main>
+<script>
+  if (!('serial' in navigator)) document.getElementById('unsupported').style.display = 'block';
+</script>
+<script type="module" src="vendor/install-button.js"></script>
+</body>
+</html>
