@@ -38,3 +38,14 @@ Only if nothing appears, install the matching vendor driver (CH34x / Silicon Lab
 4. clang-tidy: Settings → Editor → Inspections → C/C++ → General → Clang-Tidy, enable
    "Use .clang-tidy config files". CLion needs a compile database (generated via the
    CMake project), otherwise tidy has no include paths.
+
+## 6. Building the installer page locally (optional)
+`scripts/build-site.sh <version>` assembles the browser-installer site into `site/`. It needs
+`node`/`npm` (`brew install node`), a built `atom-release` environment and the esptool that
+PlatformIO downloaded. Serve it with `python3 -m http.server --directory site 8000` and open
+`http://localhost:8000` in Chrome or Edge.
+
+## 7. Linters match CI
+CI installs `clang-format==22.1.8` and `clang-tidy==22.1.8` from PyPI, which are the versions
+Homebrew's `llvm` provides at the time of writing. If formatting differs between your Mac and CI,
+compare `clang-format --version` first.
