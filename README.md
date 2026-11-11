@@ -117,3 +117,7 @@ are in `test/fakes`. CI runs formatting, clang-tidy, the native tests and both f
 
 Releases: push a tag `vX.Y.Z`; the release workflow builds, publishes the binary with checksums and
 deploys the installer page.
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). This is hobby firmware for a safety-adjacent device: it comes with no warranty, and a leak alarm should never be your only protection.
