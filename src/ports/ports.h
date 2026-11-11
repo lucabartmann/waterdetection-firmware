@@ -81,10 +81,55 @@ public:
     virtual void line(const char* text) = 0;
 };
 
+// Things that are not alarm state transitions but must stay visible: a silent disarm or an
+// unexplained reboot is exactly what an attacker or a flaky power supply would produce.
+enum class AuditEvent : uint8_t { Booted, Armed, Disarmed, Muted, Unmuted, ConfigReset };
+
 class INotifier {
 public:
     virtual ~INotifier() = default;
     virtual void notify(Event event) = 0;
+    virtual void audit(AuditEvent event, const char* detail) = 0;
+};
+
+class IRandom {
+public:
+    virtual ~IRandom() = default;
+    virtual uint32_t next() = 0;  // Hardware RNG on the device; scripted in tests.
+};
+
+class ISystem {
+public:
+    virtual ~ISystem() = default;
+    virtual void eraseAllConfiguration() = 0;  // Device config, thresholds and WiFi credentials.
+    virtual void restart() = 0;
+};
+
+enum class PushPriority : uint8_t { Low = 2, Normal = 3, High = 4, Urgent = 5 };
+
+class IPushSender {
+public:
+    virtual ~IPushSender() = default;
+    // Must not block: HTTPS round trips take seconds and the task watchdog is 5 s.
+    virtual bool send(const char* title, const char* message, PushPriority priority) = 0;
+};
+
+class IMqttListener {
+public:
+    virtual ~IMqttListener() = default;
+    virtual void onConnected() = 0;
+    virtual void onMessage(const char* topic, const char* payload) = 0;
+};
+
+class IMqttLink {
+public:
+    virtual ~IMqttLink() = default;
+    virtual bool connected() = 0;
+    virtual bool publish(const char* topic, const char* payload, bool retain) = 0;
+    virtual bool subscribe(const char* topic) = 0;
+    // Delivers pending connect/message events on the CALLING task. The MQTT client runs its own
+    // task; handing events over here keeps all application state single-threaded.
+    virtual void pump(IMqttListener& listener) = 0;
 };
 
 }  // namespace wd

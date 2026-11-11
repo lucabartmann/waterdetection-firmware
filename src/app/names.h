@@ -1,6 +1,7 @@
 #pragma once
 
 #include "domain/alarm_state_machine.h"
+#include "ports/ports.h"
 
 namespace wd {
 
@@ -40,6 +41,24 @@ inline const char* toString(Event event) {
             return "sensor fault";
         case Event::SensorRecovered:
             return "sensor recovered";
+    }
+    return "?";
+}
+
+inline const char* toString(AuditEvent event) {
+    switch (event) {
+        case AuditEvent::Booted:
+            return "booted";
+        case AuditEvent::Armed:
+            return "armed";
+        case AuditEvent::Disarmed:
+            return "DISARMED";
+        case AuditEvent::Muted:
+            return "siren muted";
+        case AuditEvent::Unmuted:
+            return "siren unmuted";
+        case AuditEvent::ConfigReset:
+            return "CONFIG RESET";
     }
     return "?";
 }

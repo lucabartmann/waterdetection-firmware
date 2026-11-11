@@ -8,12 +8,27 @@ namespace wd {
 
 namespace {
 constexpr uint32_t kCalibrationLogMs = 250;
-}
+constexpr uint32_t kResetRestartDelayMs = 1500;
+}  // namespace
 
-void WaterAlarmApp::begin() {
+void WaterAlarmApp::begin(const char* resetReason) {
     settings_ = ports_.store.load();
     machine_ = AlarmStateMachine{settings_.wetThreshold, /*armed=*/true};
     render(ports_.clock.now());
+    ports_.notifier.audit(AuditEvent::Booted, resetReason);
+}
+
+Snapshot WaterAlarmApp::snapshot() const {
+    Snapshot s;
+    s.state = machine_.state();
+    s.wet = machine_.wet();
+    s.alarm = machine_.alarmActive();
+    s.armed = machine_.armed();
+    s.muted = machine_.sirenMuted();
+    s.sensorFault = machine_.sensorFault();
+    s.sensorMv = lastSample_ ? static_cast<int>(lastSample_->value()) : -1;
+    s.wetThresholdMv = static_cast<int>(settings_.wetThreshold.wetAtOrAbove().value());
+    return s;
 }
 
 void WaterAlarmApp::step() {
@@ -56,6 +71,19 @@ void WaterAlarmApp::step() {
     }
     buttonWasPressed_ = pressed;
 
+    // Held long enough: wipe the configuration. The LED turns solid purple so the user can see the
+    // gesture was recognised, and the restart is delayed so that it is actually visible.
+    if (buttonHold_.update(pressed, now) && !resetRequestedAt_) {
+        ports_.system.eraseAllConfiguration();
+        ports_.notifier.audit(AuditEvent::ConfigReset, "button held 10 s");
+        resetRequestedAt_ = now;
+    }
+    if (resetRequestedAt_ && !restartIssued_ &&
+        elapsed(now, *resetRequestedAt_) >= Milliseconds{kResetRestartDelayMs}) {
+        restartIssued_ = true;
+        ports_.system.restart();
+    }
+
     dispatch(machine_.tick(now));
     render(now);
 }
@@ -69,11 +97,19 @@ void WaterAlarmApp::requestTestAlarm() {
 }
 
 void WaterAlarmApp::setArmed(bool armed) {
+    const bool changed = armed != machine_.armed();
     dispatch(machine_.setArmed(armed, ports_.clock.now()));  // Not persisted by design.
+    if (changed) {
+        ports_.notifier.audit(armed ? AuditEvent::Armed : AuditEvent::Disarmed, "");
+    }
 }
 
 void WaterAlarmApp::setSirenMuted(bool muted) {
+    const bool changed = muted != machine_.sirenMuted();
     machine_.setSirenMuted(muted);  // Not persisted by design.
+    if (changed) {
+        ports_.notifier.audit(muted ? AuditEvent::Muted : AuditEvent::Unmuted, "");
+    }
 }
 
 void WaterAlarmApp::setWetThreshold(Threshold threshold) {
@@ -209,6 +245,14 @@ LedFrame WaterAlarmApp::frameFor(const Output& out) {
 
 void WaterAlarmApp::render(Milliseconds now) {
     const Output out = machine_.output(now);
+    if (resetRequestedAt_) {
+        const LedFrame purple{{160, 0, 255}, 100};
+        if (!lastFrame_ || !(*lastFrame_ == purple)) {
+            ports_.led.show(purple);
+            lastFrame_ = purple;
+        }
+        return;
+    }
     // Only touch hardware on change: pushing identical frames to the LED every loop is wasted work.
     const LedFrame frame = frameFor(out);
     if (!lastFrame_ || !(*lastFrame_ == frame)) {

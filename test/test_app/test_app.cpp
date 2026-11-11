@@ -1,41 +1,13 @@
 #include <unity.h>
 
 #include "app/water_alarm_app.h"
-#include "fakes/fakes.h"
+#include "fakes/rig.h"
 
 using namespace wd;
 using namespace wd::fakes;
+#define SECONDS(n) ((n) * 1000u)
 
 #define MV(v) (wd::Millivolts{(v)})
-
-namespace {
-
-struct Rig {
-    FakeClock clock;
-    FakeMoistureSensor sensor;
-    FakeTouchButton touch;
-    FakePushButton button;
-    FakeSiren siren;
-    FakeStatusLed led;
-    FakeSettingsStore store;
-    FakeNotifier notifier;
-    FakeLog log;
-    WaterAlarmApp app{Ports{clock, sensor, touch, button, siren, led, store, notifier, log}};
-
-    void sampleAt(uint32_t ms, int mv) {
-        clock.set(ms);
-        sensor.push(mv);
-        app.step();
-    }
-    void raiseAlarm() {
-        app.begin();
-        sampleAt(0, 500);
-        sampleAt(5000, 500);
-        sampleAt(10000, 500);
-    }
-};
-
-}  // namespace
 
 void setUp() {}
 void tearDown() {}
@@ -135,8 +107,8 @@ static void bootsArmedAndUnmutedAfterReset() {
     r.app.setArmed(false);
     r.app.setSirenMuted(true);
     // Simulated reset: a new app instance on the same persistent store.
-    WaterAlarmApp rebooted{
-        Ports{r.clock, r.sensor, r.touch, r.button, r.siren, r.led, r.store, r.notifier, r.log}};
+    WaterAlarmApp rebooted{Ports{r.clock, r.sensor, r.touch, r.button, r.siren, r.led, r.store,
+                                 r.notifier, r.log, r.system}};
     rebooted.begin();
     TEST_ASSERT_TRUE(rebooted.machine().armed());
     TEST_ASSERT_FALSE(rebooted.machine().sirenMuted());
@@ -241,8 +213,93 @@ static void consoleCommandsChangeSettingsAndReply() {
     TEST_ASSERT_TRUE(r.log.contains("unknown command"));
 }
 
+static void bootIsAuditedWithResetReason() {
+    Rig r;
+    r.app.begin("brownout");
+    TEST_ASSERT_EQUAL_INT(1, static_cast<int>(r.notifier.audits.size()));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(AuditEvent::Booted),
+                          static_cast<int>(r.notifier.audits[0]));
+    TEST_ASSERT_EQUAL_STRING("brownout", r.notifier.auditDetails[0].c_str());
+}
+
+static void disarmAndMuteAreAuditedOnlyOnChange() {
+    Rig r;
+    r.app.begin();
+    r.app.setArmed(true);  // Already armed: nothing to report.
+    r.app.setArmed(false);
+    r.app.setSirenMuted(true);
+    r.app.setSirenMuted(true);
+    r.app.setArmed(true);
+    r.app.setSirenMuted(false);
+    const AuditEvent expected[] = {AuditEvent::Booted, AuditEvent::Disarmed, AuditEvent::Muted,
+                                   AuditEvent::Armed, AuditEvent::Unmuted};
+    TEST_ASSERT_EQUAL_INT(5, static_cast<int>(r.notifier.audits.size()));
+    for (size_t i = 0; i < 5; ++i) {
+        TEST_ASSERT_EQUAL_INT(static_cast<int>(expected[i]),
+                              static_cast<int>(r.notifier.audits[i]));
+    }
+}
+
+static void buttonHeldTenSecondsErasesConfigurationAndRestarts() {
+    Rig r;
+    r.app.begin();
+    r.button.set(true);
+    r.clock.set(1000);
+    r.app.step();
+    r.clock.set(1000 + SECONDS(9) + 900);
+    r.app.step();
+    TEST_ASSERT_EQUAL_INT(0, r.system.erased);
+    r.clock.set(1000 + SECONDS(10));
+    r.app.step();
+    TEST_ASSERT_EQUAL_INT(1, r.system.erased);
+    TEST_ASSERT_EQUAL_UINT8(160, r.led.last().color.r);  // Purple confirmation.
+    TEST_ASSERT_EQUAL_INT(0, r.system.restarts);         // Delayed so the LED is actually seen.
+    r.clock.set(1000 + SECONDS(10) + 1500);
+    r.app.step();
+    TEST_ASSERT_EQUAL_INT(1, r.system.restarts);
+    // Keeps being held: must not erase or restart a second time.
+    r.clock.set(1000 + SECONDS(20));
+    r.app.step();
+    TEST_ASSERT_EQUAL_INT(1, r.system.erased);
+    TEST_ASSERT_EQUAL_INT(1, r.system.restarts);
+}
+
+static void shortButtonPressDoesNotReset() {
+    Rig r;
+    r.app.begin();
+    r.button.set(true);
+    r.clock.set(0);
+    r.app.step();
+    r.clock.set(SECONDS(9));
+    r.app.step();
+    r.button.set(false);
+    r.clock.set(SECONDS(9) + 100);
+    r.app.step();
+    r.button.set(true);
+    r.clock.set(SECONDS(15));
+    r.app.step();
+    TEST_ASSERT_EQUAL_INT(0, r.system.erased);
+}
+
+static void snapshotReflectsMachineAndLastSample() {
+    Rig r;
+    r.raiseAlarm();
+    const Snapshot s = r.app.snapshot();
+    TEST_ASSERT_TRUE(s.alarm);
+    TEST_ASSERT_TRUE(s.wet);
+    TEST_ASSERT_EQUAL_INT(500, s.sensorMv);
+    TEST_ASSERT_EQUAL_INT(300, s.wetThresholdMv);
+    TEST_ASSERT_TRUE(Snapshot{} == Snapshot{});
+    TEST_ASSERT_FALSE(s == Snapshot{});
+}
+
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(bootIsAuditedWithResetReason);
+    RUN_TEST(disarmAndMuteAreAuditedOnlyOnChange);
+    RUN_TEST(buttonHeldTenSecondsErasesConfigurationAndRestarts);
+    RUN_TEST(shortButtonPressDoesNotReset);
+    RUN_TEST(snapshotReflectsMachineAndLastSample);
     RUN_TEST(parserRecognisesBareCommands);
     RUN_TEST(parserRejectsNearMissesAndTrailingGarbage);
     RUN_TEST(parserReadsNumbersStrictly);

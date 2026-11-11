@@ -73,6 +73,7 @@ public:
     bool sirenMuted() const { return sirenMuted_; }
     bool sensorFault() const { return sensorFault_; }
     bool alarmActive() const { return alarmActive_; }
+    bool wet() const { return wet_; }
     Threshold threshold() const { return threshold_; }
 
 private:

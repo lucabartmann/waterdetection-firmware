@@ -8,5 +8,6 @@ int main() {
     runThresholdTests();
     runStateMachineTests();
     runTouchGestureTests();
+    runBackoffTests();
     return UNITY_END();
 }

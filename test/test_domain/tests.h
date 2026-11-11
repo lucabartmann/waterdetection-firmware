@@ -13,3 +13,4 @@
 void runThresholdTests();
 void runStateMachineTests();
 void runTouchGestureTests();
+void runBackoffTests();
