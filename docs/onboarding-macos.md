@@ -30,14 +30,28 @@ Connect the ATOM Lite and run `ls /dev/cu.*`. A port such as `/dev/cu.usbserial-
 Only if nothing appears, install the matching vendor driver (CH34x / Silicon Labs CP210x).
 
 ## 5. CLion (2026.1)
-1. Install the PlatformIO plugin, open the project folder.
-2. Generate project files: `pio project init --ide clion`.
-   **Re-run this after every change to `platformio.ini`**; `CMakeLists.txt` is generated from it
-   and does not update itself.
-3. clang-format: Settings → Editor → Code Style → enable ClangFormat, which picks up `.clang-format`.
-4. clang-tidy: Settings → Editor → Inspections → C/C++ → General → Clang-Tidy, enable
-   "Use .clang-tidy config files". CLion needs a compile database (generated via the
-   CMake project), otherwise tidy has no include paths.
+
+What was checked on PlatformIO Core 6.2.0, and what was not:
+
+- `pio project init --ide clion` runs and prints "Updating metadata for the clion IDE", but it
+  **does not generate a `CMakeLists.txt`** in this version (checked: none appears). Older
+  PlatformIO versions did, and then needed regenerating after every `platformio.ini` change.
+  Re-run the command after changing `platformio.ini` anyway; it is cheap.
+- For code completion and clang-tidy, CLion needs a compilation database:
+  ```sh
+  pio run -e atom -t compiledb     # writes ./compile_commands.json (gitignored)
+  ```
+  Regenerate it when `platformio.ini` or the library set changes. `-e native` writes to the same
+  file, so the last environment you ran wins.
+- **Not verified** (needs the CLion UI, which was not driven here): the exact menu path to point
+  CLion at `compile_commands.json`, and enabling its formatter/linter integration. Expected setup:
+  1. Install the PlatformIO plugin, open the project folder.
+  2. Settings, Editor, Code Style, C/C++: enable *ClangFormat* so `.clang-format` is used.
+  3. Settings, Editor, Inspections, C/C++, General, Clang-Tidy: use `.clang-tidy` config files.
+  4. If CLion reports unresolved includes, load `compile_commands.json` as the project's
+     compilation database (File, Open, choose that file, "Open as Project").
+  If a step differs in your version, the `.clang-format` / `.clang-tidy` files in the repo root are
+  what matters; CI enforces them regardless of the IDE.
 
 ## 6. Building the installer page locally (optional)
 `scripts/build-site.sh <version>` assembles the browser-installer site into `site/`. It needs

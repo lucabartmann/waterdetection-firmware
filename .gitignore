@@ -9,3 +9,4 @@ include/build_config.h
 .vscode/
 CMakeListsPrivate.txt
 site/
+compile_commands.json
