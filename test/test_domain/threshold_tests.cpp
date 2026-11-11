@@ -31,7 +31,6 @@ static void thresholdIsClamped() {
 static void defaultThresholdIs300mV() {
     TEST_ASSERT_TRUE(Threshold{}.wetAtOrAbove() == MV(300));
     TEST_ASSERT_TRUE(Settings{}.wetThreshold.wetAtOrAbove() == MV(300));
-    TEST_ASSERT_TRUE(Settings{}.armed);
 }
 
 static void plausibilityBounds() {

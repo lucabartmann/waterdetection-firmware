@@ -4,7 +4,7 @@ namespace wd {
 
 void WaterAlarmApp::begin() {
     settings_ = ports_.store.load();
-    machine_ = AlarmStateMachine{settings_.wetThreshold, settings_.armed};
+    machine_ = AlarmStateMachine{settings_.wetThreshold, /*armed=*/true};
     render(ports_.clock.now());
 }
 
@@ -47,9 +47,7 @@ void WaterAlarmApp::requestTestAlarm() {
 }
 
 void WaterAlarmApp::setArmed(bool armed) {
-    dispatch(machine_.setArmed(armed, ports_.clock.now()));
-    settings_.armed = armed;
-    persist();
+    dispatch(machine_.setArmed(armed, ports_.clock.now()));  // Not persisted by design.
 }
 
 void WaterAlarmApp::setSirenMuted(bool muted) {

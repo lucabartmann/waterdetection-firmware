@@ -13,8 +13,8 @@ inline constexpr uint16_t kDefaultTouchThreshold = 30;
 struct Settings {
     Threshold wetThreshold{};
     uint16_t touchThreshold{kDefaultTouchThreshold};
-    bool armed{true};  // Safe default: armed.
-    // siren_muted is deliberately absent: it must not survive a reset.
+    // `armed` and `siren_muted` are deliberately absent: neither may survive a reset. A device
+    // that stays disarmed after a power blip is the worst failure mode of a safety device.
 };
 
 }  // namespace wd

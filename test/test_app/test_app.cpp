@@ -112,24 +112,33 @@ static void longTouchStartsTestAlarm() {
 
 static void beginRestoresPersistedSettings() {
     Rig r;
-    r.store.stored.armed = false;
     r.store.stored.wetThreshold = Threshold{MV(800)};
     r.app.begin();
-    TEST_ASSERT_FALSE(r.app.machine().armed());
     TEST_ASSERT_TRUE(r.app.machine().threshold() == Threshold{MV(800)});
 }
 
-static void settingChangesArePersistedExceptMute() {
+static void onlyThresholdsArePersisted() {
     Rig r;
     r.app.begin();
     r.app.setArmed(false);
-    TEST_ASSERT_EQUAL_INT(1, r.store.saveCount);
-    TEST_ASSERT_FALSE(r.store.stored.armed);
-    r.app.setWetThreshold(Threshold{MV(450)});
-    TEST_ASSERT_EQUAL_INT(2, r.store.saveCount);
-    TEST_ASSERT_TRUE(r.store.stored.wetThreshold == Threshold{MV(450)});
     r.app.setSirenMuted(true);
-    TEST_ASSERT_EQUAL_INT(2, r.store.saveCount);
+    TEST_ASSERT_EQUAL_INT(0, r.store.saveCount);
+    r.app.setWetThreshold(Threshold{MV(450)});
+    TEST_ASSERT_EQUAL_INT(1, r.store.saveCount);
+    TEST_ASSERT_TRUE(r.store.stored.wetThreshold == Threshold{MV(450)});
+}
+
+static void bootsArmedAndUnmutedAfterReset() {
+    Rig r;
+    r.app.begin();
+    r.app.setArmed(false);
+    r.app.setSirenMuted(true);
+    // Simulated reset: a new app instance on the same persistent store.
+    WaterAlarmApp rebooted{
+        Ports{r.clock, r.sensor, r.touch, r.button, r.siren, r.led, r.store, r.notifier}};
+    rebooted.begin();
+    TEST_ASSERT_TRUE(rebooted.machine().armed());
+    TEST_ASSERT_FALSE(rebooted.machine().sirenMuted());
 }
 
 static void hardwareOnlyTouchedOnChange() {
@@ -154,7 +163,8 @@ int main() {
     RUN_TEST(onboardButtonAcknowledgesOncePerPress);
     RUN_TEST(longTouchStartsTestAlarm);
     RUN_TEST(beginRestoresPersistedSettings);
-    RUN_TEST(settingChangesArePersistedExceptMute);
+    RUN_TEST(onlyThresholdsArePersisted);
+    RUN_TEST(bootsArmedAndUnmutedAfterReset);
     RUN_TEST(hardwareOnlyTouchedOnChange);
     return UNITY_END();
 }

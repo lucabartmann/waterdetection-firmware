@@ -1,6 +1,6 @@
 .pio/
 cmake-build-*/
-include/secrets.h
+include/build_config.h
 .DS_Store
 # CLion: nur Projekt-Einstellungen für Formatter/Linter teilen
 .idea/*
