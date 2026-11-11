@@ -8,3 +8,4 @@ include/build_config.h
 !.idea/inspectionProfiles/
 .vscode/
 CMakeListsPrivate.txt
+site/

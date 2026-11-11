@@ -1,0 +1,60 @@
+name: Release
+
+# Publishes a tagged build: GitHub release assets plus the browser installer on GitHub Pages.
+# Tag with `git tag v1.2.3 && git push origin v1.2.3`.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  PLATFORMIO_VERSION: "6.2.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install "platformio==${PLATFORMIO_VERSION}"
+      - name: Test
+        run: pio test -e native
+      - name: Build release firmware
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          PLATFORMIO_BUILD_FLAGS="-DFIRMWARE_VERSION=\\\"${VERSION}\\\"" pio run -e atom-release
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+      - name: Assemble installer site
+        run: scripts/build-site.sh "${VERSION}"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          files: |
+            site/firmware.bin
+            site/SHA256SUMS
+          generate_release_notes: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
