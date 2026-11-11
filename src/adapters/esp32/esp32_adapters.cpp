@@ -126,6 +126,9 @@ void SerialLog::line(const char* text) {
 const char* SerialConsole::poll() {
     while (Serial.available() > 0) {
         const int c = Serial.read();
+        if (improv_.feed(static_cast<uint8_t>(c), static_cast<uint32_t>(millis()))) {
+            continue;
+        }
         if (c == '\r' || c == '\n') {
             if (overflow_) {
                 // Overlong input is rejected as a whole instead of executing a truncated command.

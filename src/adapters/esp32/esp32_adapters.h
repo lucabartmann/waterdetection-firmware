@@ -2,6 +2,7 @@
 
 #include <Preferences.h>
 
+#include "adapters/esp32/improv_serial.h"
 #include "ports/ports.h"
 
 namespace wd {
@@ -64,10 +65,14 @@ public:
 // Collects serial input into a fixed buffer (no String, no heap) and hands out complete lines.
 class SerialConsole {
 public:
+    explicit SerialConsole(ImprovSerial& improv) : improv_(improv) {}
+
     // Returns a complete line, valid until the next call, or nullptr if none is ready yet.
+    // Improv Wi-Fi packets arriving on the same port are routed to ImprovSerial.
     const char* poll();
 
 private:
+    ImprovSerial& improv_;
     char buffer_[64]{};
     size_t length_{0};
     bool overflow_{false};
